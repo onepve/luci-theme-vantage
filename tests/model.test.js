@@ -1229,6 +1229,19 @@ test('build: a VLAN id the bridge\'s table gives a host still decides its networ
 	assert.deepEqual(plain.wiredHosts.map(x => x.network), [ 'lan', 'lan', 'lan', 'lan', 'lan', 'lan' ]);
 });
 
+test('a VLAN with an IPv6-only interface listed first still uses its active IPv4 subnet for wired hosts', () => {
+	const base = bridgeVlans(), mac = '00:00:5e:00:53:03';
+	const alias = { interface: 'guest6', device: 'br-lan.20', l3_device: 'br-lan.20', proto: 'dhcpv6', up: true };
+	const down = { ...base.ifaces[2], interface: 'old', up: false, 'ipv4-address': [ { address: '198.51.100.1', mask: 24 } ] };
+	for (const first of [ [ alias ], [ down ], [ alias, down ] ]) {
+		for (const order of [ [ 1, 20 ], [ 20, 1 ] ]) {
+			const fdb = order.map(vlan => ({ mac, port: 'sfp-lan', bridge: 'br-lan', vlan, seen: 1 }));
+			const [ phone ] = model.build({ ...base, ifaces: first.concat(base.ifaces), fdb }).wiredHosts;
+			assert.deepEqual([ phone.network, phone.vlan, phone.ips ], [ 'guest', 20, [ '203.0.113.30' ] ]);
+		}
+	}
+});
+
 test('build: when a wired MAC ties on age across VLANs on a trunk port, the VLAN holding its address wins (#347)', () => {
 	const base = bridgeVlans();
 	const mac = '00:00:5e:00:53:03'; /* 203.0.113.30, on guest (br-lan.20) */

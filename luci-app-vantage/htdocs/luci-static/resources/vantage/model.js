@@ -1725,8 +1725,12 @@ return baseclass.extend({
 		var lans = Object.create(null);
 		arr(raw.ifaces).forEach(function(i) {
 			var d = i && (i.l3_device || i.device);
-			if (typeof d === 'string' && i.interface && !lans[d])
-				lans[d] = { name: String(i.interface), ipv4: arr(i['ipv4-address']).map(function(a) { return a && a.address ? a.address + '/' + a.mask : null; }).filter(Boolean) };
+			if (typeof d !== 'string' || !i.interface || i.up === false) return;
+			/* A DHCPv6 alias can precede the interface with the host's
+			   IPv4 subnet on the same VLAN. */
+			var ipv4 = arr(i['ipv4-address']).map(function(a) { return a && a.address ? a.address + '/' + a.mask : null; }).filter(Boolean);
+			if (!lans[d] || (!lans[d].ipv4.length && ipv4.length))
+				lans[d] = { name: String(i.interface), ipv4: ipv4 };
 		});
 		function fdbInSubnet(entry, mac) {
 			var l = entry && entry.bridge ? ((entry.vlan != null && lans[entry.bridge + '.' + entry.vlan]) || lans[entry.bridge] || null) : null;

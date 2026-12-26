@@ -1136,6 +1136,39 @@ test('ucode plugin: wired dumps again only when the hosts move, or after FDB_DUM
 	assert.deepEqual(retry, first);
 });
 
+test('ucode plugin: only confirmed duplicate rows can share a same-second dump, with each VLAN age intact', { skip: NO_UCODE }, () => {
+	const src = fs.readFileSync(PLUGIN, 'utf8').replace('clock(true)?.[0] ?? 0', 'global.STUB.ubus.now');
+	assert.ok(src.includes('global.STUB.ubus.now'));
+	const mac = '00:00:5e:00:53:01';
+	const pair = (a, b) => [ fdb(mac, 'lan1', { vlan: 1, cacheinfo: { updated: a } }), fdb(mac, 'lan1', { vlan: 200, cacheinfo: { updated: b } }) ];
+	const read = (now, rows, dump = rows) => ({ method: 'wired', ubus: { now }, fdb: dump, brforward: brforward(rows) });
+	const first = pair(12000, 50), next = pair(12500, 550), moved = [ { ...next[0], dev: 'lan2' }, next[1] ];
+	const replies = runUcode([
+		read(100, first), read(105, next), read(105, next, 'no dump'), read(105, moved),
+		read(106, next), read(107, next), read(108, next, null), read(108, first)
+	], src).map(x => x.reply);
+	assert.deepEqual(replies[2].hosts.map(h => [ h.vlan, h.seen ]), [ [ 1, 125 ], [ 200, 5 ] ]);
+	assert.equal(replies[3].hosts[0].port, 'lan2', 'a move still triggers a dump in the same second');
+	assert.equal(replies[6].unavailable, true, 'the next second must recheck');
+	assert.deepEqual(replies[7].hosts, shim.wired(first), 'never keep a failed dump');
+	const changed = runUcode([ read(100, first), read(105, next), read(105, first) ], src);
+	assert.deepEqual(changed[2].reply.hosts, shim.wired(first), 'an age change within the same second invalidates a shared sample');
+});
+
+test('ucode plugin: relearning a tagged host on a VLAN bridge rechecks its VLAN on the next poll', { skip: NO_UCODE }, () => {
+	const src = fs.readFileSync(PLUGIN, 'utf8').replace('clock(true)?.[0] ?? 0', 'global.STUB.ubus.now')
+		.replace('return lsdir(NET) ?? [];', "return [ ...(lsdir(NET) ?? []), 'br-lan.200' ];");
+	assert.ok(src.includes("'br-lan.200'") && src.includes('global.STUB.ubus.now'));
+	const mac = '00:00:5e:00:53:01';
+	const read = (now, vlan, seen, skip) => {
+		const rows = [ fdb(mac, 'lan1', { vlan, cacheinfo: { updated: seen * 100 } }) ];
+		return { method: 'wired', ubus: { now }, fdb: skip ? 'no dump' : rows, brforward: brforward(rows) };
+	};
+	const seen = runUcode([ read(100, 1, 0), read(105, 200, 0), read(106, 200, 1, true), read(110, 200, 5, true),
+		read(115, 1, 0) ], src).map(x => x.reply.hosts[0].vlan);
+	assert.deepEqual(seen, [ 1, 200, 200, 200, 1 ]);
+});
+
 /* a swconfig switch as OpenWrt's board.json describes it: LAN 1-4 on
    ports 0-3, WAN on 4, the CPU on 5 as eth1; documentation values only */
 const SWITCH_BOARD = { model: { id: 'example,router', name: 'Example Router' }, switch: { switch0: { enable: true, reset: true,
