@@ -106,6 +106,58 @@ async function router(fn, o) {
 	}
 }
 
+test('failover on one offload parent rejects the old line and its late reply in both samplers', async () => {
+	for (const fast of [ true, false ]) await router(async c => {
+		const v = c.self, st = v.st, start = c.t;
+		global.window.setTimeout = () => 1;
+		v.paintFast = () => {};
+		const line = (name, device, up) => ({ interface: name, device, l3_device: device, proto: 'dhcp', up,
+			route: up ? [ { target: '0.0.0.0', mask: 0 } ] : [] });
+		const stats = rx_bytes => ({ rx_bytes, tx_bytes: 0 });
+		const parent = () => ({ 'hw-tc-offload': true, up: true, statistics: stats(Math.min(c.t - start, 5000) * 1000) });
+		const vlan = up => ({ up, type: '8021q', parent: 'sfp1', statistics: stats(0) });
+		const poll = backup => v.ingest({ at: c.t, info: { localtime: c.t / 1000 }, stat: '',
+			ifaces: [ line('wan', 'sfp1.200', !backup), line('wanb', 'sfp1.300', backup) ],
+			devs: { sfp1: parent(), 'sfp1.200': vlan(!backup), 'sfp1.300': vlan(backup) } });
+		REPLIES['file read'] = async () => 'cpu  100 0 0 200 0 0 0 0\n';
+		REPLIES['network.device status'] = async () => parent();
+		poll(false);
+		if (fast) await v.refreshFast();
+		c.t += 2000;
+		if (fast) await v.refreshFast();
+		else poll(false);
+		assert.equal(st.uplinkRate.rx, 8e6);
+		c.t += 2000;
+		let release;
+		if (fast) {
+			const reply = parent();
+			REPLIES['network.device status'] = () => new Promise(resolve => { release = () => resolve(reply); });
+		}
+		const pending = fast && v.refreshFast();
+		c.t += 1000;
+		poll(true);
+		assert.equal(v.m.uplink.iface, 'wanb');
+		assert.equal(st.uplinkRate, null, 'the backup needs its own baseline');
+		if (fast) {
+			c.t += 100;
+			release();
+			await pending;
+			assert.equal(st.uplinkRate, null, 'do not let the late WAN reading through');
+			REPLIES['network.device status'] = async () => parent();
+			c.t = start + 6000;
+			await v.refreshFast();
+			assert.equal(st.uplinkRate, null);
+		}
+		assert.equal(st.hist.net['up:wan'].length, 1);
+		assert.ok(!st.hist.net['up:wanb']);
+		c.t = start + 8000;
+		if (fast) await v.refreshFast();
+		else poll(true);
+		assert.equal(st.uplinkRate.rx, 0);
+		assert.deepEqual(st.hist.net['up:wanb'].map(p => p[1]), [ 0 ]);
+	});
+});
+
 /* One reset observed by the full poll and the faster samplers in either
    order. B keeps counting throughout. */
 function overlappingRates(run) {

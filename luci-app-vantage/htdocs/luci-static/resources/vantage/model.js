@@ -740,8 +740,8 @@ return baseclass.extend({
 		var phys = (vlanParent && devs[vlanParent]) || counted || d;
 		if (vlanParent && devs[vlanParent] && devs[vlanParent]['hw-tc-offload']) {
 			var ps = devs[vlanParent].statistics, vs = counted && counted.statistics;
-			var pBlind = !!(ps && vs && ((num(ps.rx_bytes) === 0 && num(vs.rx_bytes) > 0) || (num(ps.tx_bytes) === 0 && num(vs.tx_bytes) > 0)));
-			if (!pBlind) {
+			if (ps && finite(ps.rx_bytes) && finite(ps.tx_bytes) && ps.rx_bytes >= 0 && ps.tx_bytes >= 0 &&
+				!(vs && ((!ps.rx_bytes && num(vs.rx_bytes) > 0) || (!ps.tx_bytes && num(vs.tx_bytes) > 0)))) {
 				statsDev = vlanParent;
 				counted = devs[vlanParent];
 			}
@@ -1870,10 +1870,10 @@ return baseclass.extend({
 			var via = this.resolveUplink(raw.ifaces, devs, wlNames, gwPort, kernel);
 			if (via && via.port === gwPort) uplink = via;
 		}
-		var uplinks = uplink ? ownConduits([ uplink ].concat(this.extraUplinks(raw.ifaces, devs, wlNames, uplink, function(hop, l3) {
+		var uplinks = uplink ? [ uplink ].concat(this.extraUplinks(raw.ifaces, devs, wlNames, uplink, function(hop, l3) {
 			var mac = macOf(hop, l3);
 			return mac ? linePort(mac, l3) : null;
-		}, kernel).slice(0, MAX_LINES))) : [];
+		}, kernel).slice(0, MAX_LINES)) : [];
 		/* A VLAN uplink counted on its offloaded parent keeps the VLAN's own
 		   counters when the parent is bridged, carries another interface or a
 		   sibling VLAN (router-on-a-stick, where offloaded sibling traffic
@@ -1914,6 +1914,9 @@ return baseclass.extend({
 				u.stats = devs[base] && devs[base].statistics ? devs[base].statistics : u.ownStats;
 			}
 		});
+		/* Separate VLANs on one parent have distinct counters. Only sessions
+		   still sharing a device after that check need their own counters. */
+		ownConduits(uplinks);
 		routeWeights(uplinks, kernel);
 		uplinks.forEach(function(u) {
 			u.minus = self.lineVlans(u, devs, raw.ifaces);
