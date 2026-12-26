@@ -1846,7 +1846,11 @@ percent smaller than the text around it so it looks the same size.
   lists the device's DSA ports,
   the entries of `/sys/class/net` whose `uevent` says `DEVTYPE=dsa`, by
   a name of letters, digits, `_` and `-` (not first, 15 at most), 32 at
-  most in name order; where there is none it looks for a swconfig
+  most in name order. Within that set (also for swconfig), the first
+  probe advances every ten seconds so a slow switch gives later ports
+  a turn. Only the order depends on the empty lock's age. The read
+  budget and sample timestamps use the monotonic clock.
+  Where there is none it looks for a swconfig
   switch (next), and without one of those either, or with DSA ports and
   no `/usr/sbin/ethtool` (not a dependency), it starts nothing and says
   so (`state` `none`, `no-ethtool`). On a device without a DSA port

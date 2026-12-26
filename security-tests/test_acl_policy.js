@@ -1417,7 +1417,7 @@ const PORTS_RUN = "function read_port(name) {\n\tlet p = popen(ETHTOOL + ' -S ' 
 const PORTS_DIR = "function dir_ok() {\n\tlet st = lstat(DIR);\n\n\tif (!st) {\n\t\tmkdir(DIR, 0700);\n\t\tst = lstat(DIR);\n\t}\n\n" +
 	"\treturn st?.type == 'directory' && st.uid === 0 && !(st.mode & 0077);\n}";
 /* the lock, taken without waiting before anything is read or started; held elsewhere or not to be had: busy, and nothing started */
-const PORTS_COUNT = "function counters() {\n\tlet t0 = now_ms(), lock = dir_ok() ? open(DIR + '/lock', 'a', 0600) : null;\n\n\tif (!lock || lock.lock('xn') !== true)\n\t\treturn { v: 1, state: 'busy', took: now_ms() - t0, more: false, ports: {} };\n\n\tlet ports = {}, d = dsa_ports();\n\n\tif (!length(d.found)) {\n\t\tlet swl = switch_ports(), switches = {};\n\n\t\tif (!length(swl.found) || !access(SWCONFIG, 'x'))\n\t\t\treturn { v: 1, state: 'none', took: now_ms() - t0, more: false, ports };\n\n\t\tfor (let swp in swl.found) {\n\t\t\tlet at = now_ms();\n\n\t\t\tswitches[swp.sw] ??= {};\n\t\t\tswitches[swp.sw][swp.num + ''] = (at - t0 < BUDGET_MS) ? { ...read_switch_port(swp.sw, swp.num), at } : { error: 'time', at };\n\t\t}\n\n\t\treturn { v: 1, state: 'ok', took: now_ms() - t0, more: swl.more, ports, switches };\n\t}\n\n\tif (!access(ETHTOOL, 'x'))\n\t\treturn { v: 1, state: 'no-ethtool', took: now_ms() - t0, more: d.more, ports };\n\n\tfor (let name in d.found) {\n\t\tlet at = now_ms();\n\n\t\t// no link: its counters cannot have moved, and ethtool would hold\n\t\t// rtnl to read them\n\t\tif (readfile(NET + '/' + name + '/carrier', 2) === '0\\n')\n\t\t\tports[name] = { error: 'no-link', at };\n\t\telse\n\t\t\tports[name] = (at - t0 < BUDGET_MS) ? { ...read_port(name), at } : { error: 'time', at };\n\t}\n\n\treturn { v: 1, state: 'ok', took: now_ms() - t0, more: d.more, ports };\n}";
+const PORTS_COUNT = "function counters() {\n\tlet t0 = now_ms(), lock = dir_ok() ? open(DIR + '/lock', 'a', 0600) : null;\n\n\tif (!lock || lock.lock('xn') !== true)\n\t\treturn { v: 1, state: 'busy', took: now_ms() - t0, more: false, ports: {} };\n\n\tlet ports = {}, d = dsa_ports();\n\t// Rotate the first probe so a slow switch does not starve the\n\t// same ports every poll. Only the order uses the empty lock's age.\n\t// Time limits and sample stamps stay on the monotonic clock.\n\tlet age = time() - (lstat(DIR + '/lock')?.mtime ?? 0);\n\tlet turn = int((age < 0 ? -age : age) / 10);\n\n\tif (!length(d.found)) {\n\t\tlet swl = switch_ports(), switches = {};\n\n\t\tif (!length(swl.found) || !access(SWCONFIG, 'x'))\n\t\t\treturn { v: 1, state: 'none', took: now_ms() - t0, more: false, ports };\n\n\t\tlet i = turn % length(swl.found);\n\t\tswl.found = [ ...slice(swl.found, i), ...slice(swl.found, 0, i) ];\n\t\tfor (let swp in swl.found) {\n\t\t\tlet at = now_ms();\n\n\t\t\tswitches[swp.sw] ??= {};\n\t\t\tswitches[swp.sw][swp.num + ''] = (at - t0 < BUDGET_MS) ? { ...read_switch_port(swp.sw, swp.num), at } : { error: 'time', at };\n\t\t}\n\n\t\treturn { v: 1, state: 'ok', took: now_ms() - t0, more: swl.more, ports, switches };\n\t}\n\n\tif (!access(ETHTOOL, 'x'))\n\t\treturn { v: 1, state: 'no-ethtool', took: now_ms() - t0, more: d.more, ports };\n\n\tlet i = turn % length(d.found);\n\td.found = [ ...slice(d.found, i), ...slice(d.found, 0, i) ];\n\tfor (let name in d.found) {\n\t\tlet at = now_ms();\n\n\t\t// no link: its counters cannot have moved, and ethtool would hold\n\t\t// rtnl to read them\n\t\tif (readfile(NET + '/' + name + '/carrier', 2) === '0\\n')\n\t\t\tports[name] = { error: 'no-link', at };\n\t\telse\n\t\t\tports[name] = (at - t0 < BUDGET_MS) ? { ...read_port(name), at } : { error: 'time', at };\n\t}\n\n\treturn { v: 1, state: 'ok', took: now_ms() - t0, more: d.more, ports };\n}";
 /* a swconfig switch's WAN ports (#166), where the device has no DSA port: the switches of /etc/board.json by a name RE_PORT
    takes, their ports of the role wan (never a CPU port) by an integer from 0 to 63, MAX_PORTS at most */
 const PORTS_SWFIND = "function switch_ports() {\n\tlet text = readfile(BOARD, BOARD_MAX), found = [], more = false;\n\t// json() throws on what it cannot read and nothing here catches: only\n\t// a file read whole that is an object by its ends reaches it\n\tlet whole = type(text) == 'string' && length(text) < BOARD_MAX && substr(ltrim(text), 0, 1) == '{' && substr(rtrim(text), -1) == '}';\n\tlet board = whole ? json(text) : null;\n\tlet sws = (type(board?.switch) == 'object') ? board.switch : {};\n\n\tfor (let sw in sort(keys(sws))) {\n\t\tif (!match(sw, RE_PORT) || type(sws[sw]?.ports) != 'array')\n\t\t\tcontinue;\n\n\t\tfor (let swp in sws[sw].ports) {\n\t\t\tif (type(swp?.num) != 'int' || swp.num < 0 || swp.num > 63 || swp.device != null || swp.role !== 'wan')\n\t\t\t\tcontinue;\n\n\t\t\tif (length(found) >= MAX_PORTS) {\n\t\t\t\tmore = true;\n\t\t\t\tbreak;\n\t\t\t}\n\n\t\t\tpush(found, { sw, num: swp.num });\n\t\t}\n\t}\n\n\treturn { found, more };\n}";
@@ -1461,8 +1461,12 @@ const PORTS_PINS = [
 		'let ports = {}, d = dsa_ports();',
 		'if (!length(d.found)) {',
 		'if (!length(swl.found) || !access(SWCONFIG, \'x\'))',
+		'let i = turn % length(swl.found);',
+		'swl.found = [ ...slice(swl.found, i), ...slice(swl.found, 0, i) ];',
 		'for (let swp in swl.found) {',
 		'return { v: 1, state: \'no-ethtool\', took: now_ms() - t0, more: d.more, ports };',
+		'let i = turn % length(d.found);',
+		'd.found = [ ...slice(d.found, i), ...slice(d.found, 0, i) ];',
 		'for (let name in d.found) {',
 		'if (readfile(NET + \'/\' + name + \'/carrier\', 2) === \'0\\n\')',
 		'ports[name] = { error: \'no-link\', at };',
@@ -1484,6 +1488,8 @@ const PORTS_PINS = [
 		'let p = popen(SWCONFIG + \' dev \' + sw + \' port \' + num + \' get mib\', \'r\');',
 		'let swl = switch_ports(), switches = {};',
 		'if (!length(swl.found) || !access(SWCONFIG, \'x\'))',
+		'let i = turn % length(swl.found);',
+		'swl.found = [ ...slice(swl.found, i), ...slice(swl.found, 0, i) ];',
 		'for (let swp in swl.found) {',
 		'switches[swp.sw] ??= {};',
 		'switches[swp.sw][swp.num + \'\'] = (at - t0 < BUDGET_MS) ? { ...read_switch_port(swp.sw, swp.num), at } : { error: \'time\', at };',
@@ -1500,7 +1506,8 @@ const PORTS_PINS = [
 		'st = lstat(DIR);',
 		'return st?.type == \'directory\' && st.uid === 0 && !(st.mode & 0077);',
 		'let t0 = now_ms(), lock = dir_ok() ? open(DIR + \'/lock\', \'a\', 0600) : null;',
-		'if (!lock || lock.lock(\'xn\') !== true)'
+		'if (!lock || lock.lock(\'xn\') !== true)',
+		'let age = time() - (lstat(DIR + \'/lock\')?.mtime ?? 0);'
 	] ],
 	/* the caps, each used where it bounds */
 	[ '\\b(?:BOARD_MAX|MAX_PORTS|BUDGET_MS|MAX_OUT|MAX_UEVENT)\\b', [
@@ -1570,8 +1577,8 @@ const PORTS_TOP = [
 ];
 const PORTS_NAMES = [
 	'BOARD', 'BOARD_MAX', 'BUDGET_MS', 'COUNTERS', 'DIR', 'DSA_CORE', 'ETHTOOL', 'MAX_OUT', 'MAX_PORTS', 'MAX_UEVENT', 'MIB_COUNTERS', 'NET', 'RE_LINE', 'RE_MIB', 'RE_MIB_ERR', 'RE_PORT', 'SWCONFIG', 'SW_REFUSED',
-	'at', 'bad', 'board', 'c', 'core', 'counters', 'd', 'dir_ok', 'dsa', 'dsa_ports', 'first', 'found', 'got', 'i', 'l', 'lines', 'lock', 'm', 'more', 'n', 'name', 'now_ms', 'num', 'p', 'pair', 'parse',
-	'parse_mib', 'ports', 'rc', 'read_port', 'read_switch_port', 'seen', 'st', 'sw', 'switch_ports', 'switches', 'swl', 'swp', 'sws', 't', 't0', 'table', 'text', 'whole'
+	'age', 'at', 'bad', 'board', 'c', 'core', 'counters', 'd', 'dir_ok', 'dsa', 'dsa_ports', 'first', 'found', 'got', 'i', 'l', 'lines', 'lock', 'm', 'more', 'n', 'name', 'now_ms', 'num', 'p', 'pair', 'parse',
+	'parse_mib', 'ports', 'rc', 'read_port', 'read_switch_port', 'seen', 'st', 'sw', 'switch_ports', 'switches', 'swl', 'swp', 'sws', 't', 't0', 'table', 'text', 'turn', 'whole'
 ];
 /* the top-level statements of `code` (comment lines out), a constant or a function by its head */
 function portsTop(code) {
@@ -1692,6 +1699,8 @@ test('switch counters: the plugin rules catch each breach', () => {
 		'swconfig run without being there': swap('if (!length(swl.found) || !access(SWCONFIG, \'x\'))', 'if (!length(swl.found))'),
 		'swconfig on a device with DSA ports too': swap('\tif (!access(ETHTOOL, \'x\'))\n', '\tread_switch_port(\'switch0\', 1);\n\n\tif (!access(ETHTOOL, \'x\'))\n'),
 		'a found switch port changed': swap('\t\tfor (let swp in swl.found) {\n', '\t\tswl.found[0].sw = \'-x\';\n\n\t\tfor (let swp in swl.found) {\n'),
+		'a device outside the rotated list': swap('...slice(d.found, i)', '\'extra\', ...slice(d.found, i)'),
+		'ordering changes the read budget': swap('at - t0 < BUDGET_MS', 'at - t0 < BUDGET_MS + turn'),
 		'a name from the caller for the switch': swap('let swl = switch_ports(), switches = {};', 'let swl = { found: [ { sw: ARGV[2], num: 1 } ], more: false }, switches = {};'),
 		'the swconfig table changed in place': add('MIB_COUNTERS[0][0] = \'TxByte\';'),
 		'ethtool\'s names taken from swconfig': swap('let got = pair(seen, MIB_COUNTERS);', 'let got = pair(seen, COUNTERS);'),
