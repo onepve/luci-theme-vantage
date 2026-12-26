@@ -274,6 +274,52 @@ async function runSuite(driver, baseUrl) {
 		console.log(`  ✔ [${driver.name}] ${name} (${Date.now() - t0}ms)`);
 	}
 
+	await run('loader: both LuCI startup frames keep a single status and release the skeleton', async () => {
+		const page = await driver.newPage({ viewport: { width: 1024, height: 768 } });
+		try {
+			await page.goto(baseUrl + '/?scenario=router');
+			await waitReady(page);
+			const seen = await page.evaluate(() => {
+				const tabs = E('div', { id: 'vt-tabs', 'class': 'vt-tabs', hidden: 'hidden' });
+				const spinner = E('div', { 'class': 'spinning' });
+				const view = E('div', { id: 'view' }, [ spinner ]);
+				const status = E('div', { 'class': 'vt-view-loading', role: 'status' }, [ 'Loading' ]);
+				const skeleton = E('div', { 'class': 'vt-skeleton', 'aria-hidden': 'true' });
+				const main = E('main', { 'class': 'vt-main' }, [ view, status, skeleton ]);
+				document.body.appendChild(tabs);
+				document.body.appendChild(main);
+				const display = n => getComputedStyle(n).display;
+				const sample = () => [ display(spinner), display(status), display(skeleton) ];
+				const only = sample();
+				const script = E('script', { type: 'application/json' });
+				view.appendChild(script);
+				const withScript = sample();
+				document.documentElement.setAttribute('data-vt-power', 'low');
+				const low = [ ...sample(), getComputedStyle(skeleton).animationName ];
+				document.documentElement.removeAttribute('data-vt-power');
+				script.remove();
+				spinner.classList.add('small');
+				const local = sample();
+				spinner.classList.remove('small');
+				view.appendChild(E('div'));
+				const alongside = sample();
+				spinner.remove();
+				const loaded = [ display(status), display(skeleton) ];
+				view.replaceChildren(spinner);
+				skeleton.remove();
+				const plain = [ display(spinner), display(status) ];
+				status.remove();
+				const fallback = display(spinner);
+				main.remove(); tabs.remove();
+				return { only, withScript, low, local, alongside, loaded, plain, fallback };
+			});
+			const pending = [ 'none', 'flex', 'flex' ], inline = [ 'flex', 'none', 'none' ];
+			assert.deepEqual(seen, { only: pending, withScript: pending, low: pending.concat('none'), local: inline,
+				alongside: inline, loaded: [ 'none', 'none' ], plain: [ 'none', 'flex' ], fallback: 'flex' });
+			assert.deepEqual(page.pageErrors, []);
+		} finally { await page.close(); }
+	});
+
 	await run('clients: a row focused from the keyboard draws a ring of its own', async () => {
 		const page = await driver.newPage({ viewport: { width: 1440, height: 900 } });
 		try {
@@ -658,6 +704,37 @@ async function runSuite(driver, baseUrl) {
 				await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 			});
 			await checkGeometry(page, 'after chart fold/unfold 1024x768');
+
+			await page.setViewport(390, 844);
+			await waitLayout(page);
+			const folded = await page.evaluate(async () => {
+				const v = window.__vantageView;
+				if (!v.folds.chart) v.toggleFold('chart');
+				await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+				window.foldedRow = v.el.chartRows.firstElementChild;
+				const first = v.chartSeries()[0];
+				v.st.hist.net[first.key] = [ [ Date.now(), 123000, 55000 ] ];
+				v.paintChart();
+				return [ v.el.plot.offsetWidth, v.el.chartRows.firstElementChild === window.foldedRow ];
+			});
+			assert.deepEqual(folded, [ 0, true ], 'a folded phone chart should not rebuild SVGs during polling');
+			await page.setViewport(1024, 768);
+			await waitLayout(page);
+			const revealed = await page.evaluate(() => {
+				const v = window.__vantageView;
+				return [ v.el.plot.offsetWidth > 0, v.el.chartRows.firstElementChild !== window.foldedRow,
+					v.chartMeta.rows[0].d.slice(-1)[0][1] ];
+			});
+			assert.deepEqual(revealed, [ true, true, 123000 ], 'resizing to desktop restores the latest sample even with the fold saved');
+			await page.setViewport(390, 844);
+			await waitLayout(page);
+			assert.equal(await page.evaluate(() => {
+				const v = window.__vantageView, first = v.chartSeries()[0];
+				v.st.hist.net[first.key] = [ [ Date.now(), 77000, 33000 ] ];
+				v.paintChart();
+				v.toggleFold('chart');
+				return v.chartMeta.rows[0].d.slice(-1)[0][1];
+			}), 77000, 'unfolding on the phone catches up immediately');
 
 			for (const [ w, h ] of [ [ 700, 900 ], [ 700.5, 900 ], [ 320, 667 ], [ 1024, 768 ] ]) {
 				await page.setViewport(w, h);

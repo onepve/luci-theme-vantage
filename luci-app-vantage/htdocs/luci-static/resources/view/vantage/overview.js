@@ -2757,23 +2757,28 @@ return view.extend(Object.assign({
 
 	paintLive: function() {
 		if (!this.el || !this.el.live) return;
-		var st = this.st, state, label;
+		var st = this.st, state, label, theme = vantageTheme();
 		/* LuCI's own refresh can be paused (its indicator in the header) */
 		var stopped = typeof poll.active === 'function' && !poll.active();
 		if (st.paused || document.hidden || stopped) { state = 'paused'; label = stopped && !document.hidden ? _('Paused') : _('Paused while hidden'); }
 		/* with the age of what is shown: the last poll the device answered */
 		else if (st.lastErr) { state = 'err'; label = _('Reconnecting…', 'vantage') + (st.lastOk ? ' · ' + fmt.ago(Date.now() - st.lastOk) : ''); }
-		else { state = 'ok'; label = _('Live') + ' · ' + fmt.ago(Date.now() - st.lastOk); }
-		this.el.live.className = 'vt-livepill vt-live-' + state;
-		/* the Vantage theme's refresh dot pulses fast and amber while this
-		   reconnects (vantage.css) */
-		document.documentElement.setAttribute('data-vt-live', state);
+		else { state = 'ok'; label = _('Live') + (theme ? '' : ' · ' + fmt.ago(Date.now() - st.lastOk)); }
+		if (st.liveState !== state) {
+			st.liveState = state;
+			this.el.live.className = 'vt-livepill vt-live-' + state;
+			/* The theme's header also shows the connection state. */
+			document.documentElement.setAttribute('data-vt-live', state);
+		}
 		/* the Vantage theme's poll indicator already says the page is
 		   live, or that its refresh is paused: then this pill shows only
 		   when neither */
-		this.el.live.hidden = (state === 'ok' || stopped) && vantageTheme();
-		this.el.live.setAttribute('title', label);
-		txt(this.el.liveText, label);
+		var hide = (state === 'ok' || stopped) && theme;
+		if (this.el.live.hidden !== hide) this.el.live.hidden = hide;
+		if (this.el.liveText.textContent !== label) {
+			this.el.live.setAttribute('title', label);
+			txt(this.el.liveText, label);
+		}
 		this.setMotion(state !== 'paused' && (this.focused !== false || movesUnfocused()) && !lowPower());
 	},
 

@@ -1256,6 +1256,29 @@ test('health: the theme\'s tab title hears how many checks warn or err, with the
 	assert.ok(theme.includes("attributeFilter: [ 'data-vt-alert', 'data-vt-alert-count' ]"));
 });
 
+test('live pill: hidden age is idle, visible ages still update under either theme', () => {
+	const saved = { L: global.L, document: global.document, now: Date.now };
+	const api = Object.create(view);
+	let now = 1800000000000;
+	Date.now = () => now;
+	global.document = { hidden: false, documentElement: { setAttribute() {} } };
+	global.L = { env: { media: '/luci-static/vantage' } };
+	api.st = { lastOk: now - 10000 };
+	api.el = { live: { setAttribute(k, v) { this[k] = v; } }, liveText: { textContent: '' } };
+	const render = () => { now += 1000; api.paintLive(); return [ api.el.liveText.textContent, api.el.live.title ]; };
+	try {
+		assert.deepEqual(render(), render(), 'no hidden one-second changes');
+		assert.ok(api.el.live.hidden);
+		api.st.lastErr = new Error('test');
+		assert.notDeepEqual(render(), render(), 'reconnecting shows elapsed time');
+		assert.equal(api.el.live.hidden, false);
+		api.st.lastErr = null;
+		global.L.env.media = '/luci-static/bootstrap';
+		assert.notDeepEqual(render(), render(), 'Bootstrap shows elapsed time');
+		assert.equal(api.el.live.hidden, false);
+	} finally { global.L = saved.L; global.document = saved.document; Date.now = saved.now; }
+});
+
 test('live pill: under the Vantage theme only when not live; under another theme always', () => {
 	const saved = { L: global.L, document: global.document };
 	const pill = () => ({ className: '', hidden: false, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } });
@@ -7165,6 +7188,53 @@ test('clients: live polls mutate keyed Wi-Fi, wired and group rows in place with
 	assert.equal(gtr.find('vt-group-name')[0], gname, 'same group name span');
 	assert.equal(gtr.find('vt-group-n')[0], gn, 'same group count span');
 	assert.equal(gn.textContent, '3 devices');
+}));
+
+test('chart reuses tooltip rows between samples and refreshes the same point after a new poll', () => withFakeDom(() => {
+	const now = Date.now(), points = [ [ now - 5000, 1000, 500 ], [ now, 2000, 250 ] ];
+	const nodes = [ 'chartRows', 'chartX', 'chartSub', 'chartOver', 'chartCursor', 'chartTip', 'chartLive' ];
+	const p = Object.assign(Object.create(dview), { m: { uplink: null, uplinks: [], radios: [] },
+		st: { hist: { net: { uplink: points } } }, ui: {}, chartStyle: 'overlay',
+		el: Object.fromEntries(nodes.map(k => [ k, new FNode('div') ])) });
+	p.paintChart();
+	p.chartShow({ t: now });
+	const tip = p.el.chartTip, first = tip.find('vt-tip-link')[0], spoken = p.el.chartLive.textContent;
+	assert.ok(first && spoken);
+	p.chartShow({ t: now - 5000 });
+	assert.equal(tip.find('vt-tip-link')[0] === first, true, 'keep the row');
+	assert.notEqual(spoken, p.el.chartLive.textContent, 'keyboard announces a different reading');
+	assert.match(first.textContent, /1 kbit\/s/);
+	p.chartHide();
+	points[0] = [ now - 5000, 3000, 500 ];
+	p.paintChart();
+	p.chartShow({ t: now - 5000 });
+	assert.equal(tip.hidden, false);
+	assert.match(tip.textContent, /3 kbit\/s/);
+	assert.match(p.el.chartLive.textContent, /3 kbit\/s/);
+	p.chartShow({ x: 0.1 });
+	assert.ok(tip.hidden, 'no tooltip over a gap');
+}));
+
+test('chart pointer moves share one frame and leaving cancels a queued tooltip', () => withFakeDom(() => {
+	const now = Date.now(), queue = new Map(), nodes = [ 'chartRows', 'chartX', 'chartSub', 'chartOver', 'chartCursor', 'chartTip', 'chartLive' ];
+	const p = Object.assign(Object.create(dview), { m: { uplink: null, uplinks: [], radios: [] },
+		st: { hist: { net: { uplink: [ [ now - 5000, 1000, 500 ], [ now, 2000, 250 ] ] } } }, ui: {}, chartStyle: 'overlay',
+		el: Object.fromEntries(nodes.map(k => [ k, new FNode('div') ])) });
+	p.paintChart();
+	let measures = 0;
+	p.el.chartOver.getBoundingClientRect = () => { measures++; return { width: 300, left: 10 }; };
+	window.requestAnimationFrame = fn => { queue.set(1, fn); return 1; };
+	window.cancelAnimationFrame = id => queue.delete(id);
+	for (const clientX of [ 10, 305, 310 ]) p.chartPointer({ clientX });
+	assert.equal(measures, 0);
+	assert.equal(queue.size, 1);
+	queue.get(1)(); queue.clear();
+	assert.equal(measures, 1);
+	assert.match(p.el.chartTip.textContent, /2 kbit\/s/);
+	p.chartPointer({ clientX: 305 });
+	p.chartHide();
+	assert.equal(queue.size, 0);
+	assert.equal(p.el.chartTip.hidden, true);
 }));
 
 test('Low-power chart allows jitter around ten-second samples without changing normal freshness', () => withFakeDom(() => {
