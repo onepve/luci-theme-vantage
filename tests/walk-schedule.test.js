@@ -36,6 +36,7 @@ async function dashboard(c, run) {
 		if (object.startsWith('hostapd.')) answer = method === 'get_clients' ? { clients: {} } : { bssid: '02:00:5e:10:00:01' };
 		if (object === 'luci.vantage.ports') answer = { v: 1, state: 'none', ports: {} };
 		if (method === 'routes') answer = { routes: [ { family: 4, dev: 'eth1', metric: 0 } ] };
+		if (c.change) c.change(method, params.device, answer, c.t);
 		/* this router lists the client all along, also after it left */
 		if (method === 'assoclist' && answer && Array.isArray(answer.results))
 			answer.results.forEach(s => { if (s.mac.toLowerCase() === MAC) s.connected_time = 3600 + c.t; });
@@ -44,6 +45,7 @@ async function dashboard(c, run) {
 			answer.aps = answer.aps.slice(0, 1).map(a => Object.assign({}, a, { age: made == null ? 0 : c.t - made }));
 			if (made != null && made >= c.moved)
 				answer.aps[0].report = Object.assign({}, answer.aps[0].report, { stations: [ { mac: MAC, ifname: 'phy0-ap0', signal: -60, connected: made - c.moved } ] });
+			if (c.collector) await c.collector(c.t, answer);
 		}
 		if (o.expect) {
 			const [ key, fallback ] = Object.entries(o.expect)[0];
@@ -82,6 +84,44 @@ async function dashboard(c, run) {
 
 const lists = calls => calls.filter(r => r.method === 'assoclist' && r.params.device === IFN).length;
 
+for (const rates of [ 5, 2 ])
+	test('a confirmed Walk gap adds no station reads until the full poll sees the phone again, Client rates ' + rates + ' s', async () => {
+		const run = walking => dashboard({ rates, walking, change(method, name, answer, t) {
+			if (method === 'assoclist' && name === IFN && t >= 30 && t < 130)
+				answer.results = answer.results.filter(s => s.mac.toLowerCase() !== MAC);
+		} }, async (c, v) => {
+			const reads = [];
+			for (let s = 1; s <= 140; s++) {
+				const calls = await c.step(s);
+				if (s > 30 && s < 130) reads.push(calls.filter(r => r.method === 'assoclist').map(r => r.params.device));
+			}
+			if (walking) {
+				assert.deepEqual(load('vantage.walk').exported(v.walk, false).gaps, [ { from: 28, to: 130, why: 'gone' } ]);
+				assert.ok(v.walk.samples.some(s => s[0] === 132000), 'fast reads restart');
+			}
+			return reads;
+		});
+		assert.deepEqual(await run(true), await run(false));
+	});
+
+for (const rates of [ 5, 2 ]) for (const vlans of [ 14, 15, 16 ])
+	test('Walk prioritises an active target after ' + vlans + ' VLANs at ' + rates + ' s client rates', () =>
+		dashboard({ rates, change(method, name, answer) {
+			if (method === 'wireless') answer.radio0.interfaces[0].vlans = Array.from({ length: vlans }, (_, i) => 'wl0.' + (10 + i));
+			if (method === 'assoclist' && /^wl0\./.test(name))
+				answer.results = [ { mac: '02:00:5e:00:53:' + name.slice(-2), signal: -64, rx: { bytes: 42 }, tx: { bytes: 24 } } ];
+		} }, async (c, v) => {
+			for (let s = 1; s <= 120; s++) {
+				const calls = await c.step(s);
+				if (s <= 60 || s % 5 === 0 || s % 2 !== 0) continue;
+				assert.equal(lists(calls), 1, 'phone read once at ' + s);
+				const names = calls.filter(r => r.method === 'assoclist').map(r => r.params.device);
+				assert.ok(names.length <= 16);
+				assert.equal(new Set(names).size, names.length);
+			}
+			assert.equal(v.walk.samples.filter(x => x[0] > 60000).length, 30);
+		}));
+
 for (const rates of [ 2, 5 ]) {
 	test('walk schedule, Client rates every ' + rates + ' s: the walk adds no second read of a list on a tick, and its readings are 2 s apart', async () => {
 		/* the reads of the client's list on each tick of the second minute,
@@ -113,7 +153,65 @@ for (const rates of [ 2, 5 ]) {
 		assert.ok(w.samples.every(x => w.srcs[x[2]].ap || x[0] <= 10000), JSON.stringify(w.samples));
 		assert.ok(w.samples.filter(x => w.srcs[x[2]].ap).length >= 3);
 	}));
+
+	for (const recovered of [ false, true ]) test('a move survives two failed AP reads, Client rates ' + rates + ' s, intermediate AP report ' + recovered, () =>
+		dashboard({ rates, moved: 6, reports: recovered ? [ 7, 17, 27 ] : [ 7, 27 ], collector(s) {
+			if (s === 15 || s === 20) throw new Error('timeout');
+		} }, async (c, v) => {
+			for (let s = 1; s <= 30; s++) await c.step(s);
+			const walk = load('vantage.walk'), out = walk.exported(v.walk, false);
+			/* At 25 s a report made at 17 s can still be recovered from
+			   the collector. No local observation can end that gap. */
+			const first = recovered ? 17 : 27;
+			assert.deepEqual(out.samples.map(x => x.t), recovered ? [ 5, 8, 17, 27 ] : [ 5, 8, 27 ]);
+			assert.deepEqual(out.gaps, [ { from: 8, to: first, why: 'missing' } ]);
+			assert.deepEqual(walk.runs(v.walk).map(r => r.pts.length), [ 2, recovered ? 2 : 1 ]);
+			assert.deepEqual(out.moves, [ { t: first, from: 'router', to: 'doc-ap-hall', duringGap: true } ]);
+		}));
 }
+
+test('a Walk drawing error after a valid reading neither claims a lost poll nor stops future polls', () =>
+	dashboard({ rates: 5 }, async (c, v) => {
+		const error = new Error('injected drawing failure'), draw = v.paint, errors = [], report = console.error;
+		v.el.drawer = { hidden: false };
+		v.el.drawerBody = {};
+		v.ui.drawer = { kind: 'walk', id: MAC };
+		v.paint = () => v.paintDrawer();
+		v.paintWalk = () => { throw error; };
+		console.error = e => errors.push(e);
+		try { await c.step(5); }
+		finally { console.error = report; }
+		assert.deepEqual(errors, [ error ]);
+		assert.ifError(v.st.lastErr);
+		assert.equal(v.st.lastOk, start + 5000);
+		v.ui.drawer = null;
+		v.paint = draw;
+		await c.step(10);
+		assert.deepEqual(v.walk.samples.map(s => s[0]), [ 5000, 10000 ]);
+		assert.equal(v.st.lastOk, start + 10000);
+	}));
+
+test('a late collector reply asked before the tab was hidden cannot close the gap, even from cache', async () => {
+	let release;
+	await dashboard({ rates: 5, moved: 1, reports: [ 5, 10, 20 ], collector(s) {
+		if (s === 10) return new Promise(resolve => { release = resolve; });
+	} }, async (c, v) => {
+		await c.step(5);
+		const pending = c.step(10);
+		await new Promise(resolve => setImmediate(resolve));
+		assert.equal(typeof release, 'function');
+		c.t = 11; c.hidden = true; v.walkHidden(true);
+		c.t = 12; c.hidden = false; v.walkHidden(false);
+		c.t = 13; release(); await pending;
+		assert.deepEqual(v.walk.samples.map(s => s[0]), [ 5000 ]);
+		assert.deepEqual(v.walk.open, [ 5000, 'hidden' ]);
+		/* Even a later full poll can carry an earlier collector response. */
+		c.t = 15; v.walkPoll({ ...v.lastRaw, started: start + 15000 });
+		assert.deepEqual(v.walk.samples.map(s => s[0]), [ 5000 ]);
+		await c.step(20);
+		assert.deepEqual(load('vantage.walk').exported(v.walk, false).gaps, [ { from: 5, to: 20, why: 'hidden' } ]);
+	});
+});
 
 /* Low-power router, nobody touching the page after the walk began: the
    full poll every 30 s from 5 min on, on the first tick after that */

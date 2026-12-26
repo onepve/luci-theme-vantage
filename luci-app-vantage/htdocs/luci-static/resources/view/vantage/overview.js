@@ -938,9 +938,9 @@ return view.extend(Object.assign({
 			if (may !== true) return { none: true };
 			return callCollector().then(function(v) { return { v: v }; }, function(e) { return { none: /Object not found/.test(String(e && e.message)) }; });
 		}).then(function(a) {
-			self.collector = a.v && typeof a.v === 'object' && !Array.isArray(a.v) ? a.v : null;
-			self.collectorAt = Date.now();
-			self.collectorNone = a.none ? self.collectorAt : null;
+			var at = Date.now();
+			self.collector = record(a.v) ? { reply: a.v, asked: now, at: at } : null;
+			self.collectorNone = a.none ? at : null;
 			self.collectorCall = null;
 		});
 		return new Promise(function(resolve) {
@@ -955,7 +955,7 @@ return view.extend(Object.assign({
 	   shown as current */
 	collectorAnswer: function() {
 		var limit = 2 * (lowPower() ? LOW_SLOW_MS : POLL_S * 1000) + COLLECTOR_WAIT_MS;
-		return this.collector && !(Date.now() - this.collectorAt > limit) ? this.collector : null;
+		return this.collector && Date.now() - this.collector.at <= limit ? this.collector : null;
 	},
 
 	/* A switch chip's own byte counters for its ports (#156), checked
@@ -1547,7 +1547,14 @@ return view.extend(Object.assign({
 					routes: routes,
 					collector: null, wg: null, upnp: null, provided: null, traffic: traffic,
 					assoc: assoc, hapd: hapd, hapdStatus: hapdStatus, iwinfo: iwinfo, survey: survey, at: Date.now(), started: started, order: order };
-				return Promise.all([ collected, tunnels, provided, counted, mapped ]).then(function(x) { raw.collector = self.collectorAnswer(); raw.wg = x[1]; raw.provided = x[2]; raw.hw = x[3]; raw.upnp = self.upnpHas(); return raw; });
+				return Promise.all([ collected, tunnels, provided, counted, mapped ]).then(function(x) {
+					/* A cached reply can belong to a different poll. Keep its own
+					   request and arrival times with the exact reply we consume. */
+					var a = self.collectorAnswer();
+					if (a) { raw.collector = a.reply; raw.collectorAsked = a.asked; raw.collectorAt = a.at; }
+					raw.wg = x[1]; raw.provided = x[2]; raw.hw = x[3]; raw.upnp = self.upnpHas();
+					return raw;
+				});
 			});
 		});
 	},
@@ -2184,6 +2191,13 @@ return view.extend(Object.assign({
 		/* the walk test's interfaces (walkWants) in the same call, not a
 		   second read of the same station lists (refreshWalk) */
 		var want = this.ratesWant(m), wifs = this.fullDue() ? [] : this.walkWants(), room = RATES_MAX - want.ifs.length - want.ports.length;
+		/* Keep the tracked interface even when the ordinary client lane
+		   filled its budget before reaching it. The poll still reads all. */
+		if (!room && wifs.length && want.ifs.indexOf(wifs[0]) < 0) {
+			if (want.ports.length) want.ports.pop();
+			else want.ifs.pop();
+			room++;
+		}
 		wifs.forEach(function(n) { if (room > 0 && want.ifs.indexOf(n) < 0) { want.ifs.push(n); room--; } });
 		if (!want.ifs.length && !want.ports.length) return Promise.resolve();
 		var read = st.ratesRead = { order: readOrder(this), ignore: new Set() };
@@ -2450,22 +2464,30 @@ return view.extend(Object.assign({
 			age >= 0 && age < kit.sampleMs() - POLL_S * 500 && this.fullAt - this.slowAt < LOW_SLOW_MS &&
 			!last.lost && !last.wifiMissing && !last.wiredPartial && !this.switchChanged && (!this.hwGot || last.hw) &&
 			(!this.st.chip || this.st.chip.since >= last.at);
-		return (check ? this.checkNetwork() : this.fetch()).then(function(raw) {
+		function lost(err) {
+			self.st.lastErr = err;
+			self.paintLive();
+			self.walkPoll(null);
+		}
+		var request;
+		try { request = check ? this.checkNetwork() : this.fetch(); }
+		catch (err) { request = Promise.reject(err); }
+		return request.then(function(raw) {
 			if (raw === null) return;
 			/* the device did not answer: what is shown stays, as old as
 			   it is (paintLive), instead of the defaults of a poll that
 			   read nothing */
-			if (raw.lost) throw new Error('no answer');
+			if (raw.lost) return lost(new Error('no answer'));
 			self.ingest(raw);
-			self.walkPoll(raw);
 			self.st.lastOk = Date.now();
 			self.st.lastErr = null;
+			self.walkPoll(raw);
 			self.paint();
-		}).catch(function(err) {
-			self.st.lastErr = err;
-			self.walkPoll(null);
-			self.paintLive();
-		}).then(function() { self.fetching = false; });
+		}, lost).catch(function(err) {
+			/* A view error says nothing about connectivity. Don't redraw
+			   the same failing drawer in the connection error handler. */
+			console.error(err);
+		}).finally(function() { self.fetching = false; });
 	},
 
 	/* Low-power router, and nobody has touched the page for LOW_IDLE_MS */

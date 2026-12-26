@@ -5,6 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./luci-stub');
+const { FNode, withFakeDom } = require('./dom-stub');
 
 const walk = load('vantage.walk'), model = load('vantage.model');
 const MAC = '00:00:5e:00:53:21', T0 = 1.8e12, SID = 'abcd1234';
@@ -63,6 +64,16 @@ test('walk: an older association left on another list is no move once the client
 		assert.equal(poll(w, 20, Object.assign({ missing: true }, o)), true);
 		assert.equal(walk.summary(w).moves.length, 1);
 	}
+});
+
+test('walk: losing the current AP is no evidence for a move to an undated association', () => {
+	const w = fresh();
+	poll(w, 5, { aps: [ ap(A, T0 + 5000, -55, T0 - 70000) ] });
+	poll(w, 15, { aps: [ ap(B, T0 + 15000, -60, T0 + 9000) ] });
+	assert.equal(poll(w, 25, { missing: true, aps: [ ap(A, T0 + 25000, -41, null) ] }), false);
+	assert.deepEqual(w.open, [ 15000, 'missing' ]);
+	assert.equal(poll(w, 35, { aps: [ ap(B, T0 + 35000, -59, T0 + 9000) ] }), true);
+	assert.equal(walk.summary(w).moves.length, 1);
 });
 
 test('walk: lists that cannot be told apart give no reading', () => {
@@ -175,6 +186,12 @@ test('walk: bounded, and a full one stops', () => {
 	const r = fresh();
 	for (let i = 0; i < 100; i++) walk.mark(r, 'Room ' + i, T0 + i);
 	assert.equal(r.rooms.length, walk.MAX_ROOMS);
+	assert.deepEqual([ r.running, walk.full(r), r.marks.length ], [ false, true, walk.MAX_ROOMS ]);
+	assert.equal(walk.mark(r, 'Kitchen', T0 + 500), false);
+	const restored = walk.parse(JSON.stringify(r), SID);
+	walk.resume(restored, T0 + 1000);
+	assert.equal(restored.running, false, 'a full walk stays available for export only');
+	assert.equal(walk.exported(restored, false).rooms.length, walk.MAX_ROOMS);
 	assert.equal(walk.mark(fresh(), '  ', T0), false);
 });
 
@@ -302,6 +319,25 @@ test('walk: the last room mark there is room for stops the walk, as the last sam
 	walk.resume(w, T0 + 301000);
 	assert.equal(w.running, false);
 });
+
+test('walk: keep an unchanged timeline through polls and redraw new gaps and readings', () => withFakeDom(() => {
+	const w = fresh(), el = { rooms: [], line: new FNode('div'), sum: new FNode('div') };
+	const view = Object.assign(Object.create(walk.methods), { el: { walk: el } });
+	const paint = () => { view.walkLive(w); return el.line.find('vt-walk-plot')[0]; };
+	poll(w, 1, { local: [ local(T0 + 1000, -50) ] });
+	const first = paint();
+	assert.ok(first);
+	walk.stop(w, T0 + 3000);
+	const paused = paint();
+	assert.notEqual(paused, first);
+	assert.equal(el.line.find('vt-walk-gap').length, 1);
+	assert.equal(paint() === paused, true, 'unchanged paused graph');
+	walk.resume(w, T0 + 10000);
+	poll(w, 13, { local: [ local(T0 + 13000, -60) ] });
+	assert.notEqual(paint(), paused);
+	assert.equal(el.line.find('vt-walk-run').length, 2);
+	assert.equal(el.line.find('vt-walk-gap').length, 1);
+}));
 
 test('walk: the room buttons keep their places when one is tapped', () => page(c => {
 	const E = global.E;
