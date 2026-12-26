@@ -578,12 +578,11 @@
 			]
 		};
 
-		var trafficHosts = {};
-		Object.keys(acc.sta).forEach(function(m) {
-			trafficHosts[m] = { rx_bytes: acc.sta[m].rx, tx_bytes: acc.sta[m].tx };
+		var trafficHosts = Object.keys(acc.sta).map(function(m) {
+			return { mac: m, rx: acc.sta[m].rx, tx: acc.sta[m].tx };
 		});
-		trafficHosts['00:00:5e:00:53:33'] = { rx_bytes: acc.ports.lan2.rx, tx_bytes: acc.ports.lan2.tx };
-		trafficHosts['00:00:5e:00:53:31'] = { rx_bytes: acc.iotRx, tx_bytes: acc.iotTx };
+		trafficHosts.push({ mac: '00:00:5e:00:53:33', rx: acc.ports.lan2.rx, tx: acc.ports.lan2.tx });
+		trafficHosts.push({ mac: '00:00:5e:00:53:31', rx: acc.iotRx, tx: acc.iotTx });
 
 		var cachePct = Math.round((acc.dnsCached / (acc.dnsCached + acc.dnsForwarded)) * 1000) / 10;
 		var providerReplies = {
@@ -720,8 +719,9 @@
 			persist();
 			return [ 0, { ok: true, mac: qmac, quiet: !!args.quiet } ];
 		}
-		if (obj === 'luci.vantage.ports' && method === 'counters') return [ 0, {} ];
-		if (obj === 'luci.vantage.traffic' && method === 'hosts') return [ 0, { hosts: fx.trafficHosts } ];
+		if (obj === 'luci.vantage.ports' && method === 'counters') return [ 0, { v: 1, state: 'none', took: 0, more: false, ports: {} } ];
+		if (obj === 'luci.vantage.traffic' && method === 'hosts')
+			return [ 0, { v: 1, at: lastMs - startMs, every: 5000, acct: true, partial: false, hosts: fx.trafficHosts } ];
 		if (obj === 'vantage.collector' && method === 'report') return [ 0, { aps: fx.aps } ];
 		if (obj === 'luci.wireguard' && method === 'getWgInstances') return [ 0, fx.wg ];
 		if (obj === 'luci.upnp' && method === 'get_status') return [ 0, fx.upnp ];
