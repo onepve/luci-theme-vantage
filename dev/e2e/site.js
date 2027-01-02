@@ -283,25 +283,60 @@ module.exports = async function checkSite(driver) {
 		assert.equal(tour.seconds, 27);
 		assert.ok(tour.width >= 1280);
 
-		const links = await page.evaluate(() => Array.from(document.querySelectorAll('#whats-new a'), a => a.href));
+		/* what's new, the gallery's previews and the demo links */
+		const links = await page.evaluate(() => Array.from(document.querySelectorAll('main a, [data-demo]'), a => new URL(a.dataset.demo || a.href, document.baseURI).href));
 		const feature = part => {
-			const link = links.find(url => url.includes(part));
-			assert.ok(link && link.startsWith(home + 'demo/'), 'Missing demo link for ' + part);
+			const link = links.find(url => url.includes(part) && url.startsWith(home + 'demo/'));
+			assert.ok(link, 'Missing demo link for ' + part);
 			return link;
 		};
-		await page.goto(feature('#walk='));
+		/* A new page each time, as from the site: some links differ only in their #part. */
+		const open = async part => {
+			await page.goto('about:blank');
+			await page.goto(feature(part));
+		};
+		await open('page=network/firewall/overview');
+		assert.ok(await page.evaluate(async () => {
+			await window.__vantageDemoReady;
+			return document.querySelectorAll('.vt-fg-matrix-tile td').length;
+		}) >= 9, 'the zone matrix is drawn');
+		await open('page=status/nftables');
+		const flow = await page.evaluate(async () => {
+			await window.__vantageDemoReady;
+			for (let i = 0; i < 50 && !document.querySelector('.v-nft-card'); i++) await new Promise(r => setTimeout(r, 100));
+			return { cards: document.querySelectorAll('.v-nft-card').length, matched: document.querySelector('.v-nft-card[data-chain="input"] summary')?.textContent };
+		});
+		assert.ok(flow.cards >= 4, 'the flow chart is drawn');
+		assert.match(flow.matched, /2\.2 MB matched/);
+		await open('#radio=');
+		assert.ok(await page.evaluate(async () => {
+			await window.__vantageDemoReady;
+			for (let i = 0; i < 150; i++) {
+				if (/Transmit\s*\d+%/.test(document.querySelector('.vt-drawer')?.textContent)) return true;
+				await new Promise(r => setTimeout(r, 100));
+			}
+			return false;
+		}), 'the radio shows its airtime');
+		await open('#client=');
+		assert.ok(await page.evaluate(async () => {
+			await window.__vantageDemoReady;
+			const button = Array.from(document.querySelectorAll('.vt-drawer button')).find(b => b.textContent.includes('Compare signal'));
+			button?.click();
+			return document.querySelector('.vt-drawer')?.textContent.includes('Median of other clients');
+		}), 'the client is set beside the others on its radio');
+		await open('#walk=');
 		assert.equal(await page.evaluate(async () => {
 			await window.__vantageDemoReady;
 			const view = window.__vantageDemoView;
 			await view.walkLoad;
 			return document.querySelector('.vt-walk')?.textContent.includes('Start the walk') && !view.walk?.running;
 		}), true);
-		await page.goto(feature('#uplink'));
+		await open('#uplink');
 		assert.equal(await page.evaluate(async () => {
 			await window.__vantageDemoReady;
 			return document.querySelector('.vt-dproxy')?.textContent;
 		}), 'HomeProxy running');
-		await page.goto(feature('show=clients'));
+		await open('show=clients');
 		assert.equal(await page.evaluate(async () => {
 			await window.__vantageDemoReady;
 			const group = document.querySelector('#vt-clients .vt-sort-group');
@@ -309,7 +344,7 @@ module.exports = async function checkSite(driver) {
 			group.click();
 			return group.getAttribute('aria-pressed') === 'true' && document.querySelectorAll('#vt-clients .vt-group').length >= 2;
 		}), true);
-		await page.goto(feature('#support'));
+		await open('#support');
 		assert.equal(await page.evaluate(async () => {
 			await window.__vantageDemoReady;
 			return document.querySelector('.vt-support-pre')?.textContent.includes('Active connections: 412 of 4096');
@@ -358,7 +393,7 @@ module.exports = async function checkSite(driver) {
 
 		/* A selection can save successfully while the actual palette script
 		   is missing from one of the static pages. Check the paint as well. */
-		await page.goto(feature('show=colors'));
+		await open('show=colors');
 		const colors = await page.evaluate(async () => {
 			await window.__vantageDemoReady;
 			const shell = await L.require('menu-vantage');

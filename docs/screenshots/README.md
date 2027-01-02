@@ -1,10 +1,10 @@
-# Vantage 1.5 features and screenshots
+# Vantage 1.6 features and screenshots
 
-[Try the live demo](https://anothadev.github.io/luci-theme-vantage/demo/) · [Watch the 27-second tour](https://anothadev.github.io/luci-theme-vantage/#video-h) · [Install](../INSTALL.md#quick-install) · [Back to Vantage](../../README.md)
+[Try the live demo](https://anothadev.github.io/luci-theme-vantage/demo/) · [Watch the 27-second tour of 1.5](https://anothadev.github.io/luci-theme-vantage/#video-h) · [Install](../INSTALL.md#quick-install) · [Back to Vantage](../../README.md)
 
 These views come from the [offline replay](../../dev/replay/README.md#demo-mode---demo).
-Names and addresses are replaced. The walk readings, proxy status and larger
-networks are simulated. Select any image to see it at full size.
+Names and addresses are replaced. The walk readings, airtime, proxy status and
+larger networks are simulated. Select any image to see it at full size.
 
 [![Dashboard in dark mode with pinned pages, six health checks, the network path and five minutes of traffic](dashboard-dark.png)](dashboard-dark.png)
 
@@ -59,6 +59,24 @@ connections use the proxy.
   </tr>
 </table>
 
+## Throughput and radios
+
+Choose a point on the throughput chart with a click, a tap or the arrow
+keys. The panel below shows the CPU load, each link and the busiest clients
+at that time. **Back to live** returns to the current readings. Open a radio
+to see how its airtime splits, on drivers that count it.
+
+<table>
+  <tr>
+    <td width="56%"><a href="./chart-point.png"><img src="./chart-point.png" alt="A point about two and a half minutes back with CPU, link rates and the busiest client links"></a></td>
+    <td width="44%"><a href="./radio-airtime.png"><img src="./radio-airtime.png" alt="A 5 GHz radio with its airtime split into transmit, receive, other and free above its clients"></a></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Look back at a busy moment</sub></td>
+    <td align="center"><sub>See how a radio spends its airtime</sub></td>
+  </tr>
+</table>
+
 ## Clients
 
 Check a device's signal, link rates and recent traffic. Give it a name and
@@ -81,6 +99,12 @@ sort cards, reverse the order and group by network when several are present.
   <tr>
     <td align="center"><sub>All clients, Wi-Fi only or wired only</sub></td>
     <td align="center"><sub>Group by network on a phone</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="./compare-signal.png"><img src="./compare-signal.png" width="44%" alt="A phone at −56.5 dBm beside the −64.75 dBm median of 26 other clients on its radio"></a></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><sub>Compare a client's signal with the others on its radio</sub></td>
   </tr>
 </table>
 
@@ -122,12 +146,12 @@ show how the layout fits a 320 px phone at 1.25×.
 
 <table>
   <tr>
-    <td width="50%"><a href="./firewall-overview.png"><img src="./firewall-overview.png" alt="Firewall overview with an SSH exposure warning, zones and port forwards"></a></td>
+    <td width="50%"><a href="./firewall-overview.png"><img src="./firewall-overview.png" alt="Firewall overview with an SSH exposure warning, zones, port forwards and the zone matrix"></a></td>
     <td width="50%"><a href="./firewall-flow.png"><img src="./firewall-flow.png" alt="Packet flow through nftables chains above the input and forward rules"></a></td>
   </tr>
   <tr>
-    <td align="center"><sub>See what the firewall allows from the internet</sub></td>
-    <td align="center"><sub>Follow a packet in Status → Firewall</sub></td>
+    <td align="center"><sub>See what is open to the internet and what each zone may reach</sub></td>
+    <td align="center"><sub>Follow a packet and search the rules in Status → Firewall</sub></td>
   </tr>
   <tr>
     <td><a href="./palette.png"><img src="./palette.png" alt="Search results for wireless networks, clients, pages and settings"></a></td>

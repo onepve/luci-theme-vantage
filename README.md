@@ -23,12 +23,14 @@ See who's connected, follow traffic across access points and check Wi-Fi room by
   </a>
 </p>
 
-## Highlights in 1.5
+## Highlights in 1.6
 
-- **[Wi-Fi walk test](docs/screenshots/README.md#wi-fi-walk-test)** — Tap each room on your phone to compare signal strength and see where it switches access points.
-- **[Network path](docs/screenshots/README.md#network-path)** — Compare IPv4 and IPv6 routes, check active connections and see which supported proxy services are running.
-- **[Clients](docs/screenshots/README.md#clients)** — Sort by signal or traffic and group devices by network on a phone.
-- **[Appearance](docs/screenshots/README.md#appearance)** — Pick from eight light and dark palettes, set custom colours or enable hover on the collapsed sidebar.
+- **[Firewall](docs/screenshots/README.md#firewall-and-luci)** — See what each zone may reach in one table, and search the rules by comment, port or address.
+- **[Throughput and radios](docs/screenshots/README.md#throughput-and-radios)** — Choose a point on the chart to see what was busy then, and check how a radio spends its airtime.
+- **[Clients](docs/screenshots/README.md#clients)** — Compare a device's signal with the others on its radio.
+- **New look** — Crisp cards, rounder buttons and easier reading in all [eight palettes](docs/screenshots/README.md#appearance).
+
+The [Wi-Fi walk test](docs/screenshots/README.md#wi-fi-walk-test) and the [network path](docs/screenshots/README.md#network-path) are in the gallery too.
 
 ## Install
 

@@ -247,6 +247,13 @@
 		};
 	}
 
+	/* A radio's time counters (ms): each share of the time drifts a little. */
+	function survey(mhz, noise, busy, tx, rx) {
+		var ms = 3600000 + Date.now() - startMs, used = ms - 5000 * Math.cos(ms / 20000);
+		var share = function(part) { return Math.round(part * used); };
+		return { mhz: mhz, noise: noise, active: ms, busy: share(busy), tx: share(tx), rx: share(rx) };
+	}
+
 	function nftRuleset() {
 		return {
 			nftables: [
@@ -696,7 +703,8 @@
 		if (obj === 'luci.vantage' && method === 'crash') return [ 0, { pstore: true, now: fx.info.localtime, crashes: [] } ];
 		if (obj === 'luci.vantage' && method === 'wired') return [ 0, { hosts: fx.fdbHosts, crowded: false, switches: fx.switches, neighbours: [] } ];
 		if (obj === 'luci.vantage' && method === 'routes') return [ 0, fx.routes ];
-		if (obj === 'luci.vantage' && method === 'survey') return [ 0, { results: [ { mhz: 2437, noise: -92 }, { mhz: 5180, noise: -94 }, { mhz: 6135, noise: -95 } ] } ];
+		if (obj === 'luci.vantage' && method === 'survey')
+			return [ 0, { results: [ survey(2437, -92, 0.46, 0.14, 0.11), survey(5180, -94, 0.33, 0.2, 0.06), survey(6135, -95, 0.15, 0.11, 0.02) ] } ];
 		if (obj === 'luci.vantage' && method === 'stations') return [ 0, { stations: {} } ];
 		if (obj === 'luci.vantage' && method === 'set_alias') {
 			var mac = normMac(args.mac);

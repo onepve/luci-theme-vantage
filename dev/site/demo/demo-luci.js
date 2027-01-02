@@ -92,7 +92,8 @@
 			var idx = pos ? (+pos - 1) : i++;
 			var v = args[idx];
 			if (kind === 'm') {
-				return formatMetric(v, base === '1024' ? 1024 : 1000, prec != null ? +prec : 2, tail);
+				/* LuCI reads the digits after the point as a fraction: .2 and .1024 are 2 and 1 decimals */
+				return formatMetric(v, base === '1024' ? 1024 : 1000, prec != null ? Math.floor(10 * +('0.' + prec)) : 2, tail);
 			}
 			var out;
 			if (kind === 's' || kind === 'h') out = v == null ? '' : String(v);
