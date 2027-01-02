@@ -4941,6 +4941,13 @@ body[data-page="admin-status-realtime-temperature"] .proton-temp-state-badge:is(
 	}
 	/* one row: the buttons share the bar from a zero basis, so the row only
 	   breaks when their longest words no longer fit, and a long label
+	/* iOS lifts fixed bars above its keyboard, and the page shows below
+	   them: no bottom bar while a field is written in. Hidden, not gone:
+	   panels end where it starts */
+	@supports (-webkit-touch-callout: none) {
+		body:has(:read-write:focus) .vt-rail { visibility: hidden; }
+		body:has(:read-write:focus) .cbi-page-actions { bottom: .5rem; }
+	}
 	   wraps inside its button instead of taking the bar to a second row */
 	.cbi-page-actions > *, .cbi-page-actions > form > * { flex: 1 1 0; }
 	.cbi-page-actions :is(.btn, .cbi-button, button, input[type="button"], input[type="submit"]):not(.cbi-dropdown) {

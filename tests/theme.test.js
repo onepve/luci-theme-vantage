@@ -2403,6 +2403,26 @@ test('Appearance: dashboard access can arrive late, with one active tab and no u
 	assert.deepEqual(current(), [ tabs()[0] ]);
 });
 
+test('Appearance: under the gear on a wide screen, in the middle of a phone', () => {
+	const p = appearancePage(), shell = p.shell;
+	const at = (width, gearRight, phone) => {
+		p.window.innerWidth = width;
+		shell.mqMobile = { matches: phone };
+		p.doc.querySelector = s => s === '.vt-rail' ? { getBoundingClientRect: () => ({ top: 700 }) } : null;
+		p.gear.getBoundingClientRect = () => ({ left: gearRight - 40, right: gearRight, bottom: 96 });
+		shell.openAppearance(p.gear);
+		shell.closeAppearance(false);
+		return shell.appear.style.left;
+	};
+	const w = (shell.openAppearance(p.gear), shell.appear.offsetWidth);
+	shell.closeAppearance(false);
+	assert.ok(w > 0);
+	assert.equal(at(1440, 1380, false), (1380 - w) + 'px');
+	assert.equal(at(1440, 1438, false), (1440 - w - 8) + 'px');
+	assert.equal(at(w + 42, w - 11, true), '21px', 'the same space on both sides');
+	assert.equal(at(w + 10, w - 11, true), '8px', 'never at the very edge');
+});
+
 test('Appearance: switches follow their setting, including external changes and browser-only toggles', () => {
 	const p = appearancePage(), shell = p.shell;
 	shell.hasDashboard = () => true;

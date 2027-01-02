@@ -312,7 +312,10 @@ everywhere: theme dir `vantage`, media URL `/luci-static/vantage`, uci
   (`@supports (-webkit-touch-callout: none)`, which only WebKit on
   Apple's touch systems knows, visionOS among them), because Safari 26 colours its own bars from the fixed
   elements at the page's edges and a translucent one left them in the
-  other theme's colour after a switch; forms stack; the page's action
+  other theme's colour after a switch. While a field is written in on an
+  iPhone the bottom bar is hidden: iOS lifts it above the keyboard, with
+  the page showing below it. Appearance opens in the middle of the
+  screen; forms stack; the page's action
   bar keeps one row (labels wrap inside their buttons) and its Save &
   Apply menu opens upwards. Tables become cards using `td[data-title]`,
   in pages and in modals alike: header rows are hidden (not a named grid

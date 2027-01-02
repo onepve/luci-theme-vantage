@@ -722,7 +722,7 @@ test('top bar and phone bottom bar are solid on iPhones and iPads, where Safari 
 	assert.match(themeCss, /--glass: [1-9]\d%; --glass-blur: blur\(/, 'translucent over a blur');
 	/* only WebKit on iOS and iPadOS knows -webkit-touch-callout */
 	const ios = [ ...themeCss.matchAll(/@supports \(-webkit-touch-callout: none\) \{\s*([^{}]+?)\s*\{([^{}]*)\}\s*\}/g) ];
-	assert.equal([ ...themeCss.matchAll(/@supports \(-webkit-touch-callout/g) ].length, 2, 'the two bars, nothing else');
+	assert.equal([ ...themeCss.matchAll(/@supports \(-webkit-touch-callout/g) ].length, 3, 'the two bars, and the bottom one while typing (below)');
 	assert.deepEqual(ios.map(m => m[1]), [ top.sel.join(', '), bottom.sel.join(', ') ], 'each by its own rule\'s selectors, so the later one wins');
 	const solid = ios.map(m => themeRules.find(r => r.body === m[2] && r.sel.join(', ') === m[1]));
 	assert.match(solid[0].body, /^\s*background:\s*var\(--bg\);/);
@@ -731,6 +731,16 @@ test('top bar and phone bottom bar are solid on iPhones and iPads, where Safari 
 	for (const r of solid) assert.match(r.body, /[^-]backdrop-filter:\s*none;\s*-webkit-backdrop-filter:\s*none;/, r.sel.join(', '));
 	assert.deepEqual(solid.map(r => r.media), [ '', bottom.media ], 'the top bar at every width, the bottom bar where the rail is one');
 	assert.ok(themeRules.indexOf(solid[0]) > themeRules.indexOf(top) && themeRules.indexOf(solid[1]) > themeRules.indexOf(bottom), 'after the rule it replaces');
+});
+
+test('iPhones: no bottom bar while a field is written in, where Safari lifts it above the keyboard', () => {
+	const typing = themeCss.match(/@supports \(-webkit-touch-callout: none\) \{\s*(body:has[\s\S]*?\})\s*\}/)[1];
+	assert.ok(/max-width: 720px/.test(themeRules.find(r => r.sel.join() === 'body:has(:read-write:focus) .vt-rail').media));
+	/* hidden and still laid out: Appearance, the action menu and help end above it, and gone its top would read 0 */
+	assert.match(typing, /^body:has\(:read-write:focus\) \.vt-rail \{ visibility: hidden; \}/);
+	assert.match(typing, /body:has\(:read-write:focus\) \.cbi-page-actions \{ bottom: \.5rem; \}$/, 'Save takes its place');
+	const at = s => themeRules.findIndex(r => r.sel.join() === s && /max-width: 720px/.test(r.media) && /bottom:/.test(r.body));
+	assert.ok(at('body:has(:read-write:focus) .cbi-page-actions') > at('.cbi-page-actions'));
 });
 
 test('the phone bar: a link is 44 px high at least, and the bar is that link and its item\'s padding', () => {

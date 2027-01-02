@@ -4107,14 +4107,15 @@ return baseclass.extend({
 		if (!back || !box.contains(back)) this.selectAppearanceTab(this.appearTabs[0]);
 		this.syncAppearance();
 		box.hidden = false;
-		/* below the button, right edges aligned, above the phone's bottom bar */
+		/* below the button, right edges aligned; on a phone centred, above its bottom bar */
 		const r = btn.getBoundingClientRect(), w = box.offsetWidth;
 		const rail = this.mqMobile && this.mqMobile.matches ? document.querySelector('.vt-rail') : null;
 		const floor = rail ? rail.getBoundingClientRect().top : window.innerHeight;
 		const top = r.bottom + 6;
 		box.style.maxHeight = Math.max(0, floor - 8 - top).toFixed(0) + 'px';
 		box.style.top = top.toFixed(0) + 'px';
-		box.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)).toFixed(0) + 'px';
+		const left = rail ? (window.innerWidth - w) / 2 : Math.min(r.right - w, window.innerWidth - w - 8);
+		box.style.left = Math.max(8, left).toFixed(0) + 'px';
 		btn.setAttribute('aria-controls', 'vt-appearance');
 		btn.setAttribute('aria-expanded', 'true');
 		this.appearBtn = btn;
