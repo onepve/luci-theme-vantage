@@ -350,8 +350,11 @@ return view.extend({
 			body.push(E('h4', { 'class': 'vt-fg-group' }, [ title ]));
 			body.push(E('div', { 'class': 'vt-fg-rows' }, items));
 		};
+		/* a long target breaks before its port, not within it */
 		var to = function(text, sens) {
-			return E('span', { 'class': 'vt-fg-to' }, [ icon('arrow'), E('span', { 'class': 'vt-mono' + (sens ? ' vt-sens' : '') }, [ text ]) ]);
+			var at = text.lastIndexOf(':');
+			return E('span', { 'class': 'vt-fg-to' }, [ icon('arrow'), E('span', { 'class': 'vt-mono' + (sens ? ' vt-sens' : '') },
+				at > 0 ? [ text.slice(0, at), E('wbr'), text.slice(at) ] : [ text ]) ]);
 		};
 		var item = function(i) {
 			var redirect = i.kind === 'redirect';

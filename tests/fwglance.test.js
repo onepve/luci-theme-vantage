@@ -1016,6 +1016,17 @@ test('overview: an admin warning names the service by port and says what the fir
 	assert.match(unsure, /It forwards HTTPS \(port 443\) from any address on the internet to 192\.0\.2\.20\./);
 });
 
+test('overview: a forward\'s target may break before its port, never within it', async () => {
+	const node = await pageNode(cfg(BASE.concat([ [ 'redirect', { name: 'Game', src: 'wan', dest: 'lan', proto: 'udp', src_dport: '25565', dest_ip: '198.51.100.10', dest_port: '25565' } ] ])));
+	const found = [];
+	(function walk(n) {
+		if (!n || typeof n !== 'object') return;
+		if (n.attrs && n.attrs['class'] === 'vt-fg-to') found.push(n.children[1].children.map(c => typeof c === 'string' ? c : '<' + c.tag + '>'));
+		(n.children || []).forEach(walk);
+	})(node);
+	assert.deepEqual(found, [ [ '198.51.100.10', '<wbr>', ':25565' ] ]);
+});
+
 test('overview: input policies are neutral; red only where an internet zone accepts', async () => {
 	const pols = node => {
 		const out = [];
