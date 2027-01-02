@@ -537,10 +537,13 @@ The dashboard under another theme keeps the system's fixed-width font.
 Edges, corners and glass follow one rule each, for the theme and the
 dashboard alike:
 
-- Corners come from one scale (`--r-*`): 2 px bars, 3 px tags and a
-  menu's rows, 4 px controls, menus and boxes inside a card, 5 px cards,
-  panels and dialogs, 6 px large icon tiles. A drawn segment (`--r-seg`)
-  and the 3 px around it are its track's corner.
+- Corners come from one scale (`--r-*`), and what is pressed is rounder
+  than what holds it. Surfaces: 2 px bars, 3 px tags, 4 px boxes inside a
+  card, 5 px cards, panels and dialogs. Controls (`--r-ctl`): 8 px for
+  buttons, fields, selectors, the menu's entries, the menus a control
+  opens and icon tiles (10 px for the large ones), and 5 px (`--r-seg`)
+  for what sits in a control or is smaller than one. A drawn segment and
+  the 3 px around it are its track's corner.
 - Every card and everything that floats has a line of light along its top
   (`--edge`), drawn by the shared shadows (`--v-shadow`,
   `--v-shadow-raise`, `--shadow-pop`); the dashboard's drawer has it on

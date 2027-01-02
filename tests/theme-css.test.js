@@ -969,8 +969,12 @@ test('one scale of corners: no surface has a size of its own, and a segment foll
 				for (const v of m[1].replace(/\s*!important/, '').trim().match(/(?:[^\s()]|\((?:[^()]|\([^()]*\))*\))+/g))
 					assert.match(v, part, name + ': ' + r.sel.join(', '));
 			}
-	/* the drawn segment (2px) and its 3px border are the track's 5px */
-	assert.match(themeCss, /--r-xs: \.125rem;[^}]*--r-lg: \.3125rem;[^}]*--r-seg: var\(--r-xs\);/);
+	/* controls are rounder than the cards they are in; the drawn segment and its 3px border are the track's 8px */
+	assert.match(themeCss, /--r-xs: \.125rem;[^}]*--r-lg: \.3125rem;[^}]*--r-ctl: \.5rem;[^}]*--r-seg: calc\(var\(--r-ctl\) - \.1875rem\);/);
+	for (const s of [ '.vt-icon-btn', '.vt-rail-link', '.cbi-dropdown', '.cbi-tabmenu', '.vt-appear-track', '.cbi-input-text' ])
+		assert.match(themeRules.find(r => r.sel.includes(s) && /border-radius/.test(r.body)).body, /border-radius:\s*var\(--r-ctl\)/, s);
+	assert.match(appCss, /--vt-r-ctl: var\(--v-r-ctl, /);
+	assert.match(rules(appCss).find(r => r.sel.join() === '.vt-app .vt-kinds').body, /border-radius:\s*var\(--vt-r-ctl\)/);
 });
 
 test('focus: an invalid field shows it, and it changes no corners', () => {

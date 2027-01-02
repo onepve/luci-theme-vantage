@@ -31,7 +31,8 @@
 	--vtu-err-soft: var(--v-err-soft, rgba(220, 38, 38, .12));
 	--vtu-focus: var(--v-focus, var(--vtu-accent));
 	--vtu-r: var(--v-r-lg, .5rem);            /* cards */
-	--vtu-r-sm: var(--v-r, .25rem);           /* buttons, boxes */
+	--vtu-r-sm: var(--v-r, .25rem);           /* boxes */
+	--vtu-r-ctl: var(--v-r-ctl, .25rem);      /* buttons */
 	--vtu-shadow: var(--v-shadow, none);
 	--vtu-ctl: var(--v-ctl-h, 2.25rem);
 	--vtu-mono: var(--v-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
@@ -80,7 +81,7 @@
 .vtu-app .vtu-btn {
 	display: inline-flex; align-items: center; justify-content: center; gap: .375rem;
 	min-height: var(--vtu-ctl); padding: .375rem .875rem;
-	border: 1px solid var(--vtu-line-2); border-radius: var(--vtu-r-sm);
+	border: 1px solid var(--vtu-line-2); border-radius: var(--vtu-r-ctl);
 	background: var(--vtu-surface-2); color: var(--vtu-text);
 	font: inherit; font-size: var(--vtu-fs-base); font-weight: 500; line-height: 1.3; cursor: pointer;
 }
