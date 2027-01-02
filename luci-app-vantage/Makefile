@@ -12,7 +12,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-vantage
-PKG_VERSION:=1.5.3
+PKG_VERSION:=1.6.0
 PKG_RELEASE:=1
 PKG_LICENSE:=GPL-3.0-or-later
 

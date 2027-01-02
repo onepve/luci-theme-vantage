@@ -7,6 +7,62 @@ packages are listed at
 <https://github.com/anothaDev/luci-theme-vantage/releases> and in the
 [signed repositories](https://anothadev.github.io/luci-theme-vantage/).
 
+## 1.6.0 - 2027-01-02
+
+A new look, and more answers on the dashboard: what a zone may reach, how
+a radio spends its airtime, what happened at a point on the chart. No new
+permissions; some permission descriptions say more exactly what is read.
+
+- **New look** (#443, #445, #446). Cards and panels have a fine light edge
+  and crisp corners, buttons and selectors are rounder than the cards they
+  are in, and dialogs are light glass. The glass is off on a Low-power
+  router and where your device asks for less transparency. In all eight
+  palettes text is easier to read, and colours with different meanings,
+  such as download and upload, are easier to tell apart.
+- **On iPhones** (#446). The highlight of tabs and selectors glides in
+  Safari too, Appearance opens in the middle of the screen, and the bottom
+  bar no longer sits above the keyboard while you type.
+- **Status → Firewall** (#435). Search the rules by comment, chain, port
+  or address, and show only those that matched traffic or that block.
+- **Firewall overview** (#434). A matrix shows what each zone may reach:
+  accepted, blocked, or only by certain rules or port forwards. Choose a
+  cell to open the tab that decides it.
+- **Unsaved changes** (#440). The window counts the changes for each
+  config and warns where one could cut off your access, such as a change
+  to the network, the firewall, Wi-Fi or SSH.
+- **Search** (#441). Ctrl+K also finds what the open page shows, such as a
+  tab, a section, a firewall rule or a lease, and scrolls to it.
+- **Throughput chart** (#419, #430). Choose a point with a click, a tap or
+  the arrow keys to see the CPU load, the uplink and the busiest clients
+  at that time.
+- **Radio details** (#437). See how the airtime splits into transmit,
+  receive, other and free. A radio waiting for its radar check says so,
+  with the time left, and one that likely moved away from radar says that.
+- **Client details.** Compare signal sets a Wi-Fi client beside the other
+  active clients on its radio (#418, #429). The experience score follows
+  recent retries, so it recovers when the link does (#437).
+- **Port details** (#417, #427). Watch port counts new errors, drops and
+  link changes from the moment you start it.
+- **Network path** (#436). Hide or show the networks under a radio or an
+  access point. Clients with a weak signal are still counted there.
+- **Traffic shaping** (#438). A health card says when hardware flow
+  offloading may bypass SQM or CAKE. Nothing is switched for you.
+- **Device traffic** (`luci-app-vantage-traffic`, experimental).
+  - Devices that share a switch port are ranked in Top talkers by what the
+    router counted for them (#426, #433). Thanks to sebszp99.
+  - A device's details show how many connections it has (#439).
+- **Updater** (`luci-app-vantage-updater`). Its page matches the theme
+  (#445), and a job whose result could not be saved ends as failed (#432).
+- **Fixes.**
+  - Clients of a Wi-Fi 7 multi-link network are counted once, not once for
+    each radio (#425, #431). Thanks to Vikk20.
+  - A newer client is no longer marked as an older device after a few
+    frames in an old format (#424, thanks to Vikk20), or after it changed
+    from 5 GHz to 2.4 GHz (#428).
+  - The badge on a tab with invalid fields shows how many there are (#442).
+  - In the firewall overview, a long address is no longer split within its
+    port number.
+
 ## 1.5.3 - 2027-01-01
 
 Mostly security and robustness fixes, from two reviews of all packages.
