@@ -1384,9 +1384,10 @@ function leaveShell(ev) {
    and page loads. No prefetch, navigation delay or copies of a form. */
 function setupTabGlide() {
 	if (!window.KeyframeEffect || !document.documentElement.animate) return;
-	/* Older engines ignore pseudoElement and would move the entire menu. */
+	/* Older engines ignore pseudoElement and would move the entire menu.
+	   Safari only names it on an effect that has a target. */
 	try {
-		const effect = new window.KeyframeEffect(null, [], { pseudoElement: '::before' });
+		const effect = new window.KeyframeEffect(document.documentElement, [], { pseudoElement: '::before' });
 		if (effect.pseudoElement !== '::before') return;
 	} catch (e) { return; }
 	const still = window.matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)');

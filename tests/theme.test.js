@@ -2182,8 +2182,9 @@ test('form tabs: move just the highlight after LuCI selects the target, includin
 	window.KeyframeEffect = class {};
 	init(document, window);
 	assert.equal(handle, undefined, 'an engine ignoring pseudoElement must not animate the menu');
+	/* as the specification has it, and Safari: no name without a target */
 	window.KeyframeEffect = class {
-		constructor(target, frames, options) { this.pseudoElement = options.pseudoElement; }
+		constructor(target, frames, options) { this.pseudoElement = target ? options.pseudoElement : null; }
 	};
 	init(document, window, (node, pseudo) => {
 		assert.equal(node, menu);
@@ -2236,7 +2237,7 @@ test('tab strips: page siblings, fractional zoom, radio changes and replaced but
 	};
 	const query = { matches: false };
 	const window = {
-		KeyframeEffect: class { constructor(t, f, opts) { this.pseudoElement = opts.pseudoElement; } },
+		KeyframeEffect: class { constructor(t, f, opts) { this.pseudoElement = t ? opts.pseudoElement : null; } },
 		matchMedia: () => query,
 		requestAnimationFrame: fn => frames.push(fn),
 		getComputedStyle: () => ({ borderLeftWidth: '2.4px', borderRightWidth: '2.4px', borderTopWidth: '2.4px', borderBottomWidth: '2.4px' })
