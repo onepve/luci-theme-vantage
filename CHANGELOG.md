@@ -61,7 +61,7 @@ permissions; some permission descriptions say more exactly what is read.
     from 5 GHz to 2.4 GHz (#428).
   - The badge on a tab with invalid fields shows how many there are (#442).
   - In the firewall overview, a long address is no longer split within its
-    port number.
+    port number (#447).
 
 ## 1.5.3 - 2027-01-01
 
